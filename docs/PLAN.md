@@ -285,13 +285,14 @@ Temática: tienda de artículos para mascotas (comida, juguetes, accesorios, hig
   - [x] Validación matemática nativa de RUT chileno (Módulo 11) en `src/utils/rut.js` con formateo automático (`XX.XXX.XXX-Y`) e indicadores accesibles en `/checkout`.
   - [x] Auditoría de seguridad pre-push con subagente independiente, eliminación total de `innerHTML` en `src/`, saneamiento de `localStorage` y `?redirect=`, CSP endurecida y `format:check`/`lint`/`build` en verde antes de respaldar en GitHub.
 - [ ] **Fase 4: Servidor, Base de Datos & Autenticación SSR** (`phase/04-server-db`): 
-  - Evaluar actualización segura a `astro@7.4.13` (resolviendo alertas `npm audit` de `astro`/`sharp`/`zod` antes de exponer SSR) y retirar `src/pages/preview-megamenu.astro`.
-  - Configuración de Astro en modo SSR (adaptador Cloudflare / Node / Vercel).
-  - Conexión a PostgreSQL (Neon / Supabase) con consultas 100% parametrizadas (sin inyección SQL).
-  - Modelo de base de datos relacional: tablas de `usuarios`, `direcciones`, `productos`, `ordenes` y `items_orden`.
-  - Módulo de autenticación en servidor: registro de usuarios, login con credenciales seguras (hashing con Argon2/Bcrypt), sesiones con cookies HTTP-only `SameSite=Lax`.
-  - Variables secretas (`DATABASE_URL`, claves de sesión y servidor) estrictamente en `.env` sin prefijo `PUBLIC_`.
-  - Astro Actions / Endpoints para verificar stock en tiempo real y recalcular precios en servidor.
+  - [x] Evaluar actualización segura a `astro@7.4.13` (resolviendo alertas `npm audit` de `astro`/`sharp`/`zod` antes de exponer SSR) y retirar `src/pages/preview-megamenu.astro`.
+  - [x] Configuración de Astro en modo SSR (adaptador `@astrojs/node` standalone compatible con páginas estáticas prerenderizadas y endpoints SSR).
+  - [x] Integración de PostgreSQL **Neon** (`@neondatabase/serverless`) con consultas 100% parametrizadas (`db/schema.sql`, `scripts/init-db.mjs` + pendiente conexión con `DATABASE_URL` real de usuario).
+  - [x] Modelo de base de datos relacional: tablas de `usuarios`, `direcciones`, `productos`, `ordenes` (con `folio_boleta`, Neto/IVA y `codigo_seguimiento`) e `items_orden`.
+  - [x] Módulo de autenticación en servidor (`src/lib/auth.js` + `/api/auth/*`): registro y login con hashing seguro `crypto.scryptSync` + `timingSafeEqual` y sesiones HMAC con cookies HTTP-only `SameSite=Lax`.
+  - [x] Variables secretas (`DATABASE_URL`, `SESSION_SECRET`, claves de servidor) estrictamente en `.env` / `.env.example` sin prefijo `PUBLIC_`.
+  - [x] Endpoints SSR (`/api/productos`, `/api/ordenes`) para verificar stock en tiempo real y recalcular precios, cupones, envío e IVA en servidor.
+  - [ ] Ejecutar `npm run db:init` con la URL real de Neon del usuario, verificar persistencia real y auditoría cruzada de seguridad pre-merge hacia `develop`.
 - [ ] **Fase 5: Checkout Transaccional, Pasarelas de Pago & Perfil de Usuario** (`phase/05-checkout`): 
   - Integración de pasarela de pago en modo sandbox (Transbank Webpay Plus / Mercado Pago / Flow).
   - Flujo transaccional completo: creación de token de pago, redirección a pasarela, webhook de retorno, confirmación y comprobante PDF / email.

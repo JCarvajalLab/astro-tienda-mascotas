@@ -12,15 +12,15 @@ _Máximo ~15 líneas. Se reescribe en cada actualización, no se acumula._
 
 - **Proyecto:** ecommerce (tienda de mascotas) — **Market-Pet**: Tienda de artículos para mascotas en Chile
 - **Repositorio:** https://github.com/JCarvajalLab/astro-tienda-mascotas
-- **Última actualización:** 2026-11-20
+- **Última actualización:** 2026-11-22
 - **Fase activa:** `phase/04-server-db`
 - **Rama de trabajo:** `phase/04-server-db`
-- **Último commit relevante:** fix(deps): actualiza astro a 7.4.13 y tailwindcss a 4.3.5 resolviendo las 18 vulnerabilidades de Dependabot
-- **Despliegue:** respaldado en GitHub (`origin`: `main`, `develop` y `phase/01..04`) con 0 vulnerabilidades + dev server en http://localhost:4321/
-- **Qué funciona:** Marca **Market-Pet**, Astro **7.4.13** + Tailwind CSS **4.3.5**, Warm Biscuit (60-30-10) + Modo Nocturno Warm Charcoal & Cacao (`#141110`), Content Collections Zod (**22 productos JSON** + WebP `astro:assets`), Mega-Menú + Drawer móvil con micro-SVGs, buscador reactivo y rutas dinámicas, carrito `/carrito` + Drawer sin `innerHTML`, `/auth/login` protegido contra Open Redirect/XSS, y `/checkout` en 4 pasos con Sesión Demo (`18.765.432-7`), **RUT Módulo 11**, cupón sticky, verificación previa al pago y sellos de Webpay/Bancos/Mercado Pago.
-- **Qué está en progreso:** Fase 4: diseño de arquitectura Astro SSR + PostgreSQL (tablas `usuarios`, `direcciones`, `productos`, `ordenes`, `items_orden` preparadas para boleta electrónica y tracking) y retiro de `preview-megamenu.astro`.
-- **Bloqueos o problemas conocidos:** ninguno (`0` vulnerabilidades en `npm audit`, `lint`, `format:check` y `build` al 100%).
-- **Siguiente paso concreto:** Definir hosting SSR gratuito y proveedor PostgreSQL (Neon/Supabase) para implementar el esquema de base de datos, Auth SSR, boletas y seguimiento en `phase/04-server-db`.
+- **Último commit relevante:** feat(api): implementa autenticacion HTTP-only, catalogo y validacion de ordenes en servidor SSR
+- **Despliegue:** servidor local Astro SSR (`@astrojs/node`) activo en http://localhost:4321/ + `0` vulnerabilidades en `npm audit`
+- **Qué funciona:** Marca **Market-Pet**, Astro **7.4.13 SSR** (`@astrojs/node` standalone) + `@neondatabase/serverless` **1.2.1**, esquema SQL PostgreSQL (`db/schema.sql`) con seed `npm run db:init`, autenticación SSR con `scryptSync` + cookies HMAC-SHA256 HTTP-only `SameSite=Lax`, endpoints `/api/productos`, `/api/auth/{login,register,logout,me}` y `/api/ordenes` (recalculando precios, stock, cupón, Neto e IVA 19% en servidor y emitiendo `folioBoleta` + `codigoSeguimiento`), conectados con `/auth/login` y `/checkout`.
+- **Qué está en progreso:** Fase 4: conexión real del usuario con su `DATABASE_URL` gratuita de Neon (`npm run db:init`), prueba de persistencia en Neon y auditoría cruzada de seguridad pre-merge a `develop`.
+- **Bloqueos o problemas conocidos:** falta únicamente que el usuario pegue su `DATABASE_URL` de Neon en `.env` (respaldo local en servidor con Content Collections ya operativo en dev mientras no exista `.env`).
+- **Siguiente paso concreto:** Crear el proyecto gratuito en Neon, copiar `DATABASE_URL` y `SESSION_SECRET` en `.env`, ejecutar `npm run db:init` y validar escritura real de usuarios/órdenes en PostgreSQL antes de cerrar la Fase 4 hacia `develop`.
 
 ## 2. Decisiones importantes
 
@@ -105,10 +105,34 @@ _Una línea por decisión. Evita que la IA proponga de nuevo algo ya descartado.
 | 2026-11-20 | Auditoría de seguridad pre-push con subagente independiente y cierre Fase 3 | Detectar y remediar Open Redirect/XSS (`?redirect=`), eliminar todo `innerHTML` residual, sanear `localStorage`, ajustar CSP/Prettier y posponer migración a `astro@7.4.13` para el inicio de Fase 4 SSR tras verificar bajo impacto en build estático | Subir ramas sin revisión cruzada o introducir actualización mayor sin probar SSR |
 | 2026-11-20 | Regla GitFlow: merge a `develop` por fase y a `main` solo al final | Evitar tocar `main` en cierres intermedios reservándola para el despliegue final en Fase 7, salvo parches críticos de seguridad de Dependabot | Mergear `develop` a `main` en cada fase |
 | 2026-11-20 | Actualización a `astro@^7.4.13` y `@tailwindcss/vite@^4.3.5` | Resolver las 18 alertas abiertas de Dependabot (`astro`, `sharp`, `zod`, `esbuild`), activar `npm audit --audit-level=high` bloqueante en CI y preparar el entorno seguro previo a Astro SSR | Mantener `astro@5.18.2` con `continue-on-error: true` en CI |
+| 2026-11-22 | Arquitectura Fase 4: `@astrojs/node` + `@neondatabase/serverless` + `node:crypto` (`scryptSync` + HMAC) | Elegir Neon por auto-reactivación gratuita sin suspensión tras 1 semana, usar `scryptSync` nativo de Node (cero binarios C++ problemáticos), mantener prerenderizado rápido en catálogo y endpoints `/api/*` en SSR con fallback a Content Collections cuando no haya `.env` | Usar Supabase, instalar compilados C++ externos (`bcrypt`/`argon2`), o romper desarrollo local cuando falta `DATABASE_URL` |
 
 ## 3. Registro de cambios (más reciente arriba)
 
 _Una entrada por cada push o cierre de tarea._
+
+### 2026-11-22 · `phase/04-server-db` · habilitacion Astro SSR, esquema Neon PostgreSQL y endpoints de auth y ordenes
+- **Qué:** Implementación de la arquitectura de servidor (Astro SSR) y base de datos relacional en Neon PostgreSQL preparada para boletas electrónicas y seguimiento de despachos:
+  1. **Configuración SSR y retiro de ruta interna (`astro.config.mjs`, `package.json`, `.env.example`):**
+     - Habilitación del adaptador `@astrojs/node` (`mode: 'standalone'`) manteniendo prerenderizado rápido para páginas de catálogo y `prerender = false` en rutas API.
+     - Instalación de `@neondatabase/serverless@^1.2.1` (`found 0 vulnerabilities` en `npm audit`), incorporación de `SESSION_SECRET=` en `.env.example` (sin `PUBLIC_`) y eliminación de `src/pages/preview-megamenu.astro`.
+  2. **Esquema PostgreSQL parametrizado y Seed (`db/schema.sql`, `scripts/init-db.mjs`):**
+     - Creación de las 5 tablas (`usuarios`, `direcciones`, `productos`, `ordenes`, `items_orden`), incluyendo columnas para `folio_boleta`, `monto_neto`, `monto_iva`, `estado_envio` y `codigo_seguimiento`.
+     - Script `npm run db:init` que crea tablas, sincroniza los 22 productos JSON y crea al usuario demo `constanza.demo@marketpet.cl` (`18.765.432-7`).
+  3. **Módulos de servidor (`src/lib/db.js`, `src/lib/auth.js`, `src/lib/catalog-server.js`):**
+     - Conexión segura por variables de entorno privadas; hashing de contraseñas con `crypto.scryptSync` + `timingSafeEqual`; cookies `mp_session` firmadas HMAC-SHA256 con `HttpOnly`, `SameSite=Lax` y `secure` en producción.
+     - Recálculo y validación estricta de precios, stock real, cupones (`MASCOTA10`, `MARKET10`, `SUPERPET15`), costos de envío, monto Neto e IVA 19% en servidor.
+  4. **Endpoints SSR e Integración Frontend (`src/pages/api/*`, `login.astro`, `checkout.astro`):**
+     - Endpoints `GET /api/productos`, `POST /api/auth/register`, `POST /api/auth/login` (estándar y demo), `POST /api/auth/logout`, `GET /api/auth/me` y `POST /api/ordenes` (con validación Módulo 11 de RUT, SQL 100% parametrizado y descuento atómico de stock).
+     - Integración de `auth/login.astro` y `checkout.astro` con los endpoints SSR, exhibiendo Folio de Boleta Electrónica, Código de Seguimiento y Desglose Neto + IVA 19% en la confirmación final.
+- **Archivos clave:** `astro.config.mjs`, `package.json`, `package-lock.json`, `.env.example`, `db/schema.sql`, `scripts/init-db.mjs`, `src/lib/db.js`, `src/lib/auth.js`, `src/lib/catalog-server.js`, `src/pages/api/productos.js`, `src/pages/api/auth/register.js`, `src/pages/api/auth/login.js`, `src/pages/api/auth/logout.js`, `src/pages/api/auth/me.js`, `src/pages/api/ordenes.js`, `src/pages/auth/login.astro`, `src/pages/checkout.astro`, `docs/HISTORIAL.md`, `docs/PLAN.md`
+- **Agente(s) / Skills:**
+  - `backend`: Modelado SQL relacional en Neon (`db/schema.sql`), script de seed (`scripts/init-db.mjs`), módulos `src/lib/*`, 6 endpoints SSR `/api/*` con consultas parametrizadas y cálculo tributario/stock en servidor.
+  - `desarrollo`: Adaptación de `astro.config.mjs` a SSR híbrido, retiro de `preview-megamenu.astro`, conexión de `login.astro` y `checkout.astro` vía `fetch` y renderizado seguro de Folio/Tracking/IVA.
+  - `seguridad`: Verificación de ausencia de `PUBLIC_` en secretos, `scryptSync` + `timingSafeEqual`, cookies HTTP-only `SameSite=Lax`, validación de RUT Módulo 11 e ignorado de precios manipulados desde el navegador.
+  - `qa`: Validación de `prettier --check .`, `eslint .`, `npm audit` (`0` vulnerabilidades), `npm run build` SSR y suite de 7 pruebas reales contra `http://localhost:4321/api/*` (`ALL SSR API TESTS PASSED`).
+  - `docs-seo`: Actualización de estado, decisiones y registro en `docs/HISTORIAL.md` y `docs/PLAN.md`.
+- **Notas:** Listo para probar con la `DATABASE_URL` real de Neon del usuario (`npm run db:init`) y realizar la auditoría cruzada de cierre de Fase 4 hacia `develop`.
 
 ### 2026-11-20 · `phase/04-server-db` · regla GitFlow hacia develop y remediacion de 18 vulnerabilidades Dependabot
 - **Qué:** Fijación de flujo de ramas definitivo y remediación integral de las 18 vulnerabilidades reportadas por Dependabot / `npm audit`:
