@@ -10,9 +10,12 @@
     "astro": "astro",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "db:init": "node scripts/init-db.mjs"
   },
   "dependencies": {
+    "@astrojs/node": "^11.1.14",
+    "@neondatabase/serverless": "^1.2.1",
     "astro": "^7.4.13",
     "@tailwindcss/vite": "^4.3.5",
     "tailwindcss": "^4.3.5"
