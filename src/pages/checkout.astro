@@ -1162,6 +1162,13 @@ import BaseLayout from '../layouts/BaseLayout.astro';
                 satisfacción de Market-Pet.
               </div>
 
+              <p
+                id="err-step4-server"
+                class="hidden p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/50 text-xs font-bold text-rose-700 dark:text-rose-300"
+                role="alert"
+              >
+              </p>
+
               <div class="pt-4 flex items-center justify-between">
                 <button
                   type="button"
@@ -1245,6 +1252,22 @@ import BaseLayout from '../layouts/BaseLayout.astro';
               >
             </div>
             <div class="flex justify-between">
+              <span class="text-stone-500">Folio Boleta Electrónica:</span>
+              <strong
+                id="success-boleta-folio"
+                class="text-stone-900 dark:text-white font-bold"
+                >BOL-2026-000000</strong
+              >
+            </div>
+            <div class="flex justify-between">
+              <span class="text-stone-500">Código de Seguimiento:</span>
+              <strong
+                id="success-tracking-code"
+                class="text-emerald-700 dark:text-emerald-400 font-black"
+                >TRK-CL-000000</strong
+              >
+            </div>
+            <div class="flex justify-between">
               <span class="text-stone-500">Destinatario:</span>
               <strong id="success-name" class="text-stone-900 dark:text-white"
                 >Constanza Silva</strong
@@ -1261,6 +1284,14 @@ import BaseLayout from '../layouts/BaseLayout.astro';
               <strong
                 id="success-shipping"
                 class="text-stone-900 dark:text-white">Despacho Estándar</strong
+              >
+            </div>
+            <div class="flex justify-between">
+              <span class="text-stone-500">Desglose Tributario (IVA 19%):</span>
+              <span
+                id="success-tax-breakdown"
+                class="text-stone-700 dark:text-stone-300 font-semibold"
+                >Neto $0 + IVA $0</span
               >
             </div>
             <div
@@ -2043,9 +2074,9 @@ import BaseLayout from '../layouts/BaseLayout.astro';
       }
     });
 
-    // 1A. Iniciar Sesión Rápido en Checkout
+    // 1A. Iniciar Sesión Rápido en Checkout (con cookie HTTP-only SSR)
     const fastLoginForm = document.getElementById('form-step1-fast-login');
-    fastLoginForm?.addEventListener('submit', (e) => {
+    fastLoginForm?.addEventListener('submit', async (e) => {
       e.preventDefault();
       let hasError = false;
 
@@ -2076,19 +2107,38 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 
       if (hasError) return;
 
-      const name = email.split('@')[0] || 'Cliente';
-      const capitalized = name.charAt(0).toUpperCase() + name.slice(1);
+      try {
+        const res = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password: pass }),
+        });
+        const data = await res.json();
 
-      const userObj = {
-        nombre: capitalized,
-        email: email,
-        logueado: true,
-        fecha: new Date().toISOString(),
-      };
+        if (!res.ok || !data?.ok || !data?.user) {
+          setCheckoutError(
+            'step1-login-pass',
+            'err-step1-login-pass',
+            data?.error || 'Credenciales inválidas.'
+          );
+          return;
+        }
 
-      localStorage.setItem('market_pet_user', JSON.stringify(userObj));
-      applyUserProfileToCheckout(userObj);
-      rutInputEl?.focus();
+        const userObj = {
+          ...data.user,
+          logueado: true,
+          fecha: new Date().toISOString(),
+        };
+        localStorage.setItem('market_pet_user', JSON.stringify(userObj));
+        applyUserProfileToCheckout(userObj);
+        rutInputEl?.focus();
+      } catch {
+        setCheckoutError(
+          'step1-login-pass',
+          'err-step1-login-pass',
+          'Error de conexión con el servidor al iniciar sesión.'
+        );
+      }
     });
 
     // 1B. Continuar desde usuario logueado
@@ -2138,10 +2188,10 @@ import BaseLayout from '../layouts/BaseLayout.astro';
       setStep(2);
     });
 
-    // 1C. Cargar Sesión Demo con Datos Ficticios (1 Clic)
+    // 1C. Cargar Sesión Demo con Datos Ficticios (1 Clic + Cookie SSR)
     const demoBtn = document.getElementById('btn-load-demo-session');
-    demoBtn?.addEventListener('click', () => {
-      const demoUser = {
+    demoBtn?.addEventListener('click', async () => {
+      let demoUser = {
         nombre: 'Constanza Silva Morales',
         email: 'constanza.demo@marketpet.cl',
         rut: '18.765.432-7',
@@ -2153,6 +2203,20 @@ import BaseLayout from '../layouts/BaseLayout.astro';
         notas: 'Dejar en conserjería con don Carlos',
         logueado: true,
       };
+
+      try {
+        const res = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ isDemo: true }),
+        });
+        const data = await res.json();
+        if (res.ok && data?.ok && data?.user) {
+          demoUser = { ...demoUser, ...data.user, logueado: true };
+        }
+      } catch {
+        // Fallback local si el endpoint aún no responde
+      }
 
       localStorage.setItem('market_pet_user', JSON.stringify(demoUser));
 
@@ -2384,16 +2448,23 @@ import BaseLayout from '../layouts/BaseLayout.astro';
       if (currentStep > 3) setStep(3);
     });
 
-    // Confirmación y Pago
+    // Confirmación y Pago (Validación y recálculo estricto en servidor SSR)
     const form4 = document.getElementById('form-step-4');
-    form4?.addEventListener('submit', (e) => {
+    form4?.addEventListener('submit', async (e) => {
       e.preventDefault();
+      const serverErrEl = document.getElementById('err-step4-server');
+      if (serverErrEl) {
+        serverErrEl.textContent = '';
+        serverErrEl.classList.add('hidden');
+      }
+
       const cart = getCart();
       if (cart.length === 0) {
-        alert(
-          'Tu carrito está vacío. Agrega productos antes de confirmar el pago.'
-        );
-        window.location.href = '/catalogo';
+        if (serverErrEl) {
+          serverErrEl.textContent =
+            'Tu carrito está vacío. Agrega productos antes de confirmar el pago.';
+          serverErrEl.classList.remove('hidden');
+        }
         return;
       }
 
@@ -2416,16 +2487,45 @@ import BaseLayout from '../layouts/BaseLayout.astro';
       const confirmBtn = document.getElementById('btn-confirm-payment');
       const confirmText = document.getElementById('btn-confirm-payment-text');
       const confirmIcon = document.getElementById('btn-confirm-payment-icon');
+      const previousBtnText = confirmText?.textContent || 'Pagar Pedido';
+
       if (confirmBtn) {
-        if (confirmText) confirmText.textContent = 'Procesando pago seguro...';
+        if (confirmText)
+          confirmText.textContent = 'Validando pedido en servidor...';
         confirmIcon?.classList.add('hidden');
         confirmBtn.setAttribute('disabled', 'true');
       }
 
-      setTimeout(() => {
-        const orderId = `#MP-2026-${Math.floor(1000 + Math.random() * 9000)}`;
-        const totalText =
-          document.getElementById('checkout-total-val')?.textContent || '$0';
+      try {
+        const res = await fetch('/api/ordenes', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            items: cart.map((it) => ({ id: it.id, quantity: it.quantity })),
+            couponCode: appliedCoupon?.code || null,
+            shippingMethod: selectedShippingMethod,
+            paymentMethod: selectedPaymentMethod,
+            customer: orderData,
+          }),
+        });
+        const result = await res.json();
+
+        if (!res.ok || !result?.ok || !result?.order) {
+          if (serverErrEl) {
+            serverErrEl.textContent =
+              result?.error ||
+              'No fue posible procesar el pedido. Revisa los datos e intenta nuevamente.';
+            serverErrEl.classList.remove('hidden');
+          }
+          if (confirmBtn) {
+            if (confirmText) confirmText.textContent = previousBtnText;
+            confirmIcon?.classList.remove('hidden');
+            confirmBtn.removeAttribute('disabled');
+          }
+          return;
+        }
+
+        const order = result.order;
 
         document
           .getElementById('checkout-steps-container')
@@ -2434,25 +2534,38 @@ import BaseLayout from '../layouts/BaseLayout.astro';
         successView?.classList.remove('hidden');
 
         const successOrderId = document.getElementById('success-order-id');
+        const successBoleta = document.getElementById('success-boleta-folio');
+        const successTracking = document.getElementById(
+          'success-tracking-code'
+        );
         const successName = document.getElementById('success-name');
         const successComuna = document.getElementById('success-comuna');
         const successShipping = document.getElementById('success-shipping');
+        const successTax = document.getElementById('success-tax-breakdown');
         const successTotal = document.getElementById('success-total');
 
-        if (successOrderId) successOrderId.textContent = orderId;
+        if (successOrderId) successOrderId.textContent = order.codigoOrden;
+        if (successBoleta) successBoleta.textContent = order.folioBoleta;
+        if (successTracking)
+          successTracking.textContent = order.codigoSeguimiento;
         if (successName)
-          successName.textContent = orderData.nombre || 'Cliente';
+          successName.textContent =
+            order.nombreCliente || orderData.nombre || 'Cliente';
         if (successComuna)
-          successComuna.textContent = orderData.comuna || 'Providencia';
+          successComuna.textContent =
+            order.comunaEntrega || orderData.comuna || 'Providencia';
         if (successShipping) {
           successShipping.textContent =
-            selectedShippingMethod === 'express'
+            order.metodoEnvio === 'express'
               ? 'Despacho Express Mismo Día'
-              : selectedShippingMethod === 'pickup'
+              : order.metodoEnvio === 'pickup'
                 ? 'Retiro en Tienda'
                 : 'Despacho Estándar';
         }
-        if (successTotal) successTotal.textContent = totalText;
+        if (successTax) {
+          successTax.textContent = `Neto ${formatCLP(order.montoNeto)} + IVA ${formatCLP(order.montoIva)}`;
+        }
+        if (successTotal) successTotal.textContent = formatCLP(order.total);
 
         try {
           localStorage.removeItem(CART_KEY);
@@ -2466,7 +2579,18 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 
         renderCheckoutSummary();
         window.scrollTo({ top: 80, behavior: 'smooth' });
-      }, 1100);
+      } catch {
+        if (serverErrEl) {
+          serverErrEl.textContent =
+            'Error de conexión al validar la orden en el servidor.';
+          serverErrEl.classList.remove('hidden');
+        }
+        if (confirmBtn) {
+          if (confirmText) confirmText.textContent = previousBtnText;
+          confirmIcon?.classList.remove('hidden');
+          confirmBtn.removeAttribute('disabled');
+        }
+      }
     });
   });
 </script>
