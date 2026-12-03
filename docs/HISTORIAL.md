@@ -111,6 +111,12 @@ _Una línea por decisión. Evita que la IA proponga de nuevo algo ya descartado.
 
 _Una entrada por cada push o cierre de tarea._
 
+### 2026-12-03 · `phase/04-server-db` · creación de `README.md` y diagrama de arquitectura del stack
+- **Qué:** Se generó el diagrama de arquitectura del stack (`stack-diagram`) en variantes claro y oscuro (`docs/stack-diagram.png` y `docs/stack-diagram-dark.png`) reflejando la arquitectura actual (Astro SSR `@astrojs/node`, Tailwind CSS v4, API Routes & Auth HMAC, Neon PostgreSQL y GitHub Actions) y se creó el `README.md` inicial del proyecto con tabla de stack, instalación y estructura.
+- **Archivos clave:** `README.md`, `docs/stack-diagram.png`, `docs/stack-diagram-dark.png`, `docs/HISTORIAL.md`
+- **Agente(s):** orquestador, docs-seo
+- **Notas:** Validado con `npm run lint`, `npm run format:check` y `npm run build`.
+
 ### 2026-11-22 · `phase/04-server-db` · habilitacion Astro SSR, esquema Neon PostgreSQL y endpoints de auth y ordenes
 - **Qué:** Implementación de la arquitectura de servidor (Astro SSR) y base de datos relacional en Neon PostgreSQL preparada para boletas electrónicas y seguimiento de despachos:
   1. **Configuración SSR y retiro de ruta interna (`astro.config.mjs`, `package.json`, `.env.example`):**
